@@ -47,6 +47,9 @@ class NodeEntry(BaseNode):
 
         #4.上传标题
         state["file_title"]=import_file_path_obj.stem
-        state["file_dir"]=r"C:\Users\ASUS\Desktop\掌柜智库课件0525\output"
+        #5.输出目录：优先使用调用方（如 web 导入接口）传入的 file_dir，
+        #   未传入时退回到源文件同级的 output 目录
+        if not state.get("file_dir"):
+            state["file_dir"]=str(import_file_path_obj.parent / "output")
         return state
 

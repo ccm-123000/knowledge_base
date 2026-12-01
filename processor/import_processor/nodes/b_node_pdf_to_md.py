@@ -211,8 +211,8 @@ if __name__ == "__main__":
     setup_logging()
 
     init_state={
-        "pdf_path":r"C:\Users\ASUS\Desktop\掌柜智库课件0525\2.资料\04-设备手册汇总\doc\H3C LA2608室内无线网关 用户手册-6W100-整本手册.pdf",
-        "file_dir":r"D:\output"
+        "pdf_path":r"./data/sample.pdf",
+        "file_dir":r"./output"
     }
     node = NodePDFToMD()
     result = node(init_state)

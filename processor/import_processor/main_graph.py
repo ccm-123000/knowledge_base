@@ -98,7 +98,7 @@ if __name__ == "__main__":
 
     workflow = KBImportWorkflow()
     #workflow_graph = workflow.graph
-    init_state={"import_file_path":r"C:\Users\ASUS\Desktop\掌柜智库课件0525\2.资料\04-设备手册汇总\doc\H3C LA2608室内无线网关 用户手册-6W100-整本手册.pdf"}
+    init_state={"import_file_path":r"./data/sample.pdf"}
     workflow.run(init_state)
     for event in workflow.run(init_state, stream=True):
         print(f"state: {event}")
