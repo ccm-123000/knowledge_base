@@ -27,8 +27,8 @@ from utils.task_utils import (
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="掌柜智库-导入API",
-    description="此文档是掌柜智库导入流程的API接口说明"
+    title="RAG知识库-导入API",
+    description="此文档是RAG知识库导入流程的API接口说明"
 )
 # 2. 跨域
 app.add_middleware(

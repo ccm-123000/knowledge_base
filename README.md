@@ -1,4 +1,4 @@
-# 掌柜智库 · knowledge_base
+# RAG知识库 · knowledge_base
 
 基于 **LangGraph** 的企业知识库检索增强生成（RAG）系统。支持 PDF/Markdown 文档导入、
 多路混合检索（稠密 + 稀疏向量）、重排序、流式答案生成，并提供 Web 前端页面。
