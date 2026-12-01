@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>掌柜智库 - 文件导入</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            max-width: 950px;
+            margin: 30px auto;
+            padding: 0 20px;
+            font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+            color: #222;
+            background: #fafafa;
+        }
+        h2 { margin-bottom: 4px; }
+        .tip { color: #666; font-size: 13px; margin-bottom: 20px; }
+        .upload-box {
+            border: 2px dashed #bbbbbb;
+            padding: 30px;
+            text-align: center;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            background: #fff;
+            transition: border-color .2s, background .2s;
+        }
+        .upload-box.dragover { border-color: #1874cd; background: #f0f7ff; }
+        .upload-box button {
+            margin-top: 12px;
+            padding: 8px 20px;
+            border: none;
+            border-radius: 6px;
+            background: #1874cd;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .upload-box button:disabled { background: #9bbfe0; cursor: not-allowed; }
+        .task-item {
+            border: 1px solid #ddd;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            background: #fff;
+            font-size: 14px;
+            line-height: 1.9;
+        }
+        .task-item .label { color: #888; }
+        .status-processing { color: #1874cd; }
+        .status-completed { color: green; font-weight: bold; }
+        .status-failed { color: red; font-weight: bold; }
+        .status-pending { color: #999; }
+    </style>
+</head>
+<body>
+<h2>知识库文件导入</h2>
+<p class="tip">支持 PDF / Markdown 文件，可多选或直接拖拽到下方区域。</p>
+
+<div class="upload-box" id="uploadBox">
+    <input type="file" id="fileInput" multiple accept=".pdf,.md">
+    <br>
+    <button id="uploadBtn" onclick="handleUpload()">开始上传并处理</button>
+</div>
+
+<div id="taskList"></div>
+
+<script>
+    // 同源访问，避免硬编码主机与端口
+    const API_BASE = "";
+
+    // 保存各个任务的定时器，任务结束清除定时器，防止内存泄漏
+    const taskTimerMap = {};
+
+    const fileInput = document.getElementById("fileInput");
+    const taskListDom = document.getElementById("taskList");
+    const uploadBox = document.getElementById("uploadBox");
+    const uploadBtn = document.getElementById("uploadBtn");
+
+    // 拖拽上传
+    uploadBox.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        uploadBox.classList.add("dragover");
+    });
+    uploadBox.addEventListener("dragleave", () => uploadBox.classList.remove("dragover"));
+    uploadBox.addEventListener("drop", (e) => {
+        e.preventDefault();
+        uploadBox.classList.remove("dragover");
+        if (e.dataTransfer.files.length) {
+            fileInput.files = e.dataTransfer.files;
+        }
+    });
+
+    // 上传按钮点击
+    async function handleUpload() {
+        const files = fileInput.files;
+        if (files.length === 0) {
+            alert("请选择 PDF/MD 文件");
+            return;
+        }
+
+        // 构造 form-data
+        const formData = new FormData();
+        for (const f of files) {
+            formData.append("files", f);
+        }
+
+        uploadBtn.disabled = true;
+        try {
+            const resp = await fetch(`${API_BASE}/upload`, {
+                method: "POST",
+                body: formData
+            });
+            if (!resp.ok) {
+                throw new Error(`HTTP ${resp.status}`);
+            }
+            const res = await resp.json();
+            const taskIds = res.task_ids || [];
+
+            // 为每一个 task_id 创建页面条目 + 开启轮询
+            taskIds.forEach(tid => {
+                createTaskDom(tid);
+                startPollTask(tid);
+            });
+        } catch (err) {
+            console.error(err);
+            alert("上传请求失败：" + err.message);
+        } finally {
+            uploadBtn.disabled = false;
+        }
+    }
+
+    // 创建一个任务的 DOM 卡片
+    function createTaskDom(taskId) {
+        const div = document.createElement("div");
+        div.className = "task-item";
+        div.id = `task-${taskId}`;
+        div.innerHTML = `
+            <div><span class="label">task_id：</span><span>${taskId}</span></div>
+            <div><span class="label">全局状态：</span><span class="task-status status-pending">pending</span></div>
+            <div><span class="label">已完成节点：</span><span class="done-list">-</span></div>
+            <div><span class="label">运行中节点：</span><span class="running-list">-</span></div>
+        `;
+        taskListDom.appendChild(div);
+    }
+
+    // 开启轮询，每 2 秒请求一次 /status/{taskId}
+    function startPollTask(taskId) {
+        const timer = setInterval(async () => {
+            try {
+                const resp = await fetch(`${API_BASE}/status/${taskId}`);
+                const data = await resp.json();
+                updateTaskDom(taskId, data);
+
+                // 任务结束：completed / failed → 清除定时器，停止轮询
+                if (data.status === "completed" || data.status === "failed") {
+                    clearInterval(timer);
+                    delete taskTimerMap[taskId];
+                }
+            } catch (err) {
+                console.error("轮询任务状态失败", err);
+            }
+        }, 2000);
+        taskTimerMap[taskId] = timer;
+    }
+
+    // 更新页面上任务卡片的内容
+    function updateTaskDom(taskId, data) {
+        const wrap = document.getElementById(`task-${taskId}`);
+        if (!wrap) return;
+
+        const statusSpan = wrap.querySelector(".task-status");
+        const doneSpan = wrap.querySelector(".done-list");
+        const runSpan = wrap.querySelector(".running-list");
+
+        statusSpan.innerText = data.status;
+        doneSpan.innerText = (data.done_list || []).join(", ") || "无";
+        runSpan.innerText = (data.running_list || []).join(", ") || "无";
+
+        // 修改文字颜色
+        statusSpan.className = "task-status";
+        if (data.status === "processing") statusSpan.classList.add("status-processing");
+        if (data.status === "completed") statusSpan.classList.add("status-completed");
+        if (data.status === "failed") statusSpan.classList.add("status-failed");
+    }
+</script>
+</body>
+</html>

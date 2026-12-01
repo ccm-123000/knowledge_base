@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>掌柜智库 - 智能问答</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+            color: #222;
+            background: #f5f6f8;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 顶栏 */
+        .topbar {
+            height: 52px;
+            flex: 0 0 52px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            background: #fff;
+            border-bottom: 1px solid #e5e6eb;
+        }
+        .topbar .brand { font-weight: 600; font-size: 16px; }
+        .topbar .right { display: flex; align-items: center; gap: 16px; font-size: 13px; color: #666; }
+        .dot {
+            display: inline-block;
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: #bbb;
+            margin-right: 6px;
+            vertical-align: middle;
+        }
+        .dot.online { background: #22c55e; }
+        .dot.offline { background: #ef4444; }
+        .switch { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+
+        /* 对话区 */
+        .chat {
+            flex: 1 1 auto;
+            overflow-y: auto;
+            padding: 24px 20px 8px;
+        }
+        .chat-inner { max-width: 860px; margin: 0 auto; }
+        .msg { display: flex; margin-bottom: 20px; }
+        .msg.user { justify-content: flex-end; }
+        .bubble {
+            max-width: 78%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            line-height: 1.75;
+            font-size: 14px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .msg.user .bubble { background: #1874cd; color: #fff; border-bottom-right-radius: 4px; }
+        .msg.assistant .bubble { background: #fff; border: 1px solid #e5e6eb; border-bottom-left-radius: 4px; }
+
+        /* 进度折叠面板 */
+        .progress {
+            margin-top: 10px;
+            border: 1px dashed #d0d7de;
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 12px;
+            color: #555;
+            background: #fbfcfd;
+        }
+        .progress summary { cursor: pointer; color: #1874cd; outline: none; }
+        .progress .line { margin-top: 6px; }
+        .progress .k { color: #888; }
+        .progress .done { color: #22a06b; }
+        .progress .running { color: #1874cd; }
+
+        /* 图片 */
+        .images { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+        .images img {
+            max-width: 200px;
+            max-height: 150px;
+            border-radius: 6px;
+            border: 1px solid #e5e6eb;
+            object-fit: cover;
+        }
+
+        /* 输入区 */
+        .composer {
+            flex: 0 0 auto;
+            background: #fff;
+            border-top: 1px solid #e5e6eb;
+            padding: 12px 20px 16px;
+        }
+        .composer-inner {
+            max-width: 860px;
+            margin: 0 auto;
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+        #queryInput {
+            flex: 1 1 auto;
+            min-height: 44px;
+            max-height: 160px;
+            resize: none;
+            padding: 11px 14px;
+            border: 1px solid #d0d7de;
+            border-radius: 10px;
+            font-size: 14px;
+            font-family: inherit;
+            line-height: 1.5;
+            outline: none;
+        }
+        #queryInput:focus { border-color: #1874cd; }
+        #sendBtn {
+            flex: 0 0 auto;
+            height: 44px;
+            padding: 0 22px;
+            border: none;
+            border-radius: 10px;
+            background: #1874cd;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        #sendBtn:disabled { background: #9bbfe0; cursor: not-allowed; }
+        .hint { max-width: 860px; margin: 6px auto 0; font-size: 12px; color: #999; }
+    </style>
+</head>
+<body>
+
+<div class="topbar">
+    <div class="brand">掌柜智库 · 智能问答</div>
+    <div class="right">
+        <span><span class="dot" id="statusDot"></span><span id="statusText">未连接</span></span>
+        <label class="switch">
+            <input type="checkbox" id="streamToggle" checked>
+            <span>流式输出</span>
+        </label>
+    </div>
+</div>
+
+<div class="chat" id="chatArea">
+    <div class="chat-inner" id="chatInner"></div>
+</div>
+
+<div class="composer">
+    <div class="composer-inner">
+        <textarea id="queryInput" placeholder="请输入你的问题，例如：万用表怎么测量电压？（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button id="sendBtn">发送</button>
+    </div>
+    <div class="hint">回答内容基于知识库检索结果生成，仅供参考。</div>
+</div>
+
+<script>
+    // 同源访问
+    const API_BASE = "";
+
+    const chatArea = document.getElementById("chatArea");
+    const chatInner = document.getElementById("chatInner");
+    const queryInput = document.getElementById("queryInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const streamToggle = document.getElementById("streamToggle");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+
+    // 会话 id：localStorage 复用，也可通过 ?session_id=xxx 指定
+    const urlParams = new URLSearchParams(location.search);
+    let sessionId = urlParams.get("session_id") || localStorage.getItem("kb_session_id") || "";
+    if (!sessionId) {
+        sessionId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+    }
+    localStorage.setItem("kb_session_id", sessionId);
+
+    let eventSource = null;
+    let sending = false;
+
+    function setStatus(ok, text) {
+        statusDot.className = "dot " + (ok ? "online" : "offline");
+        statusText.innerText = text;
+    }
+
+    function scrollToBottom() {
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    // 渲染用户气泡
+    function appendUserMessage(text) {
+        const wrap = document.createElement("div");
+        wrap.className = "msg user";
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+        bubble.innerText = text;
+        wrap.appendChild(bubble);
+        chatInner.appendChild(wrap);
+        scrollToBottom();
+    }
+
+    // 渲染助手气泡，返回操作句柄
+    function appendAssistantMessage() {
+        const wrap = document.createElement("div");
+        wrap.className = "msg assistant";
+
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+
+        const answer = document.createElement("div");
+        answer.className = "answer";
+        answer.innerText = "";
+
+        const progress = document.createElement("details");
+        progress.className = "progress";
+        progress.innerHTML = `
+            <summary>处理进度</summary>
+            <div class="line"><span class="k">已完成：</span><span class="done-list">-</span></div>
+            <div class="line"><span class="k">进行中：</span><span class="running-list">-</span></div>
+        `;
+
+        const images = document.createElement("div");
+        images.className = "images";
+
+        bubble.appendChild(answer);
+        bubble.appendChild(progress);
+        bubble.appendChild(images);
+        wrap.appendChild(bubble);
+        chatInner.appendChild(wrap);
+        scrollToBottom();
+
+        return {
+            setDelta(text) {
+                answer.innerText += text;
+                scrollToBottom();
+            },
+            setAnswer(text) {
+                answer.innerText = text || "";
+                scrollToBottom();
+            },
+            setProgress(payload) {
+                const done = (payload && payload.done_list) || [];
+                const running = (payload && payload.running_list) || [];
+                progress.querySelector(".done-list").innerText = done.join("、") || "无";
+                progress.querySelector(".running-list").innerText = running.join("、") || "无";
+            },
+            setImages(urls) {
+                images.innerHTML = "";
+                (urls || []).forEach(url => {
+                    const img = document.createElement("img");
+                    img.src = url;
+                    img.alt = "参考图片";
+                    img.onerror = () => img.remove();
+                    images.appendChild(img);
+                });
+            },
+            appendError(text) {
+                const div = document.createElement("div");
+                div.style.color = "#ef4444";
+                div.style.marginTop = "8px";
+                div.innerText = "错误：" + text;
+                bubble.appendChild(div);
+            }
+        };
+    }
+
+    // 加载历史记录
+    async function loadHistory() {
+        try {
+            const resp = await fetch(`${API_BASE}/history/${sessionId}?limit=50`);
+            const data = await resp.json();
+            (data.items || []).forEach(item => {
+                if (item.role === "user") {
+                    appendUserMessage(item.text || "");
+                } else if (item.role === "assistant") {
+                    const handle = appendAssistantMessage();
+                    handle.setAnswer(item.text || "");
+                    handle.setImages(item.image_urls || []);
+                }
+            });
+            setStatus(true, "已连接");
+        } catch (err) {
+            // 历史加载失败不影响提问
+            setStatus(true, "已连接");
+        }
+    }
+
+    // 打开 SSE 长连接
+    function openStream(handle) {
+        if (eventSource) {
+            eventSource.close();
+        }
+        eventSource = new EventSource(`${API_BASE}/stream/${sessionId}`);
+
+        eventSource.addEventListener("ready", () => {
+            setStatus(true, "已连接");
+        });
+
+        eventSource.addEventListener("progress", (e) => {
+            try {
+                handle.setProgress(JSON.parse(e.data));
+            } catch (_) { }
+        });
+
+        eventSource.addEventListener("delta", (e) => {
+            try {
+                const payload = JSON.parse(e.data);
+                handle.setDelta(payload.text || payload.delta || "");
+            } catch (_) { }
+        });
+
+        eventSource.addEventListener("final", (e) => {
+            try {
+                const payload = JSON.parse(e.data);
+                handle.setAnswer(payload.answer || "");
+                handle.setImages(payload.image_urls || []);
+            } catch (_) { }
+            finishSending();
+        });
+
+        eventSource.addEventListener("error", (e) => {
+            // 服务端主动推送的 error 事件带 data；连接异常时 data 为空
+            if (e.data) {
+                try {
+                    const payload = JSON.parse(e.data);
+                    handle.appendError(payload.error || "未知错误");
+                } catch (_) {
+                    handle.appendError(e.data);
+                }
+            }
+            finishSending();
+        });
+    }
+
+    function finishSending() {
+        sending = false;
+        sendBtn.disabled = false;
+        sendBtn.innerText = "发送";
+        if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+        }
+    }
+
+    // 发送提问
+    async function handleSend() {
+        const text = queryInput.value.trim();
+        if (!text || sending) return;
+
+        sending = true;
+        sendBtn.disabled = true;
+        sendBtn.innerText = "处理中";
+        queryInput.value = "";
+        appendUserMessage(text);
+        const handle = appendAssistantMessage();
+
+        const isStream = streamToggle.checked;
+
+        try {
+            if (isStream) {
+                // 先建立长连接，避免漏掉早期事件
+                openStream(handle);
+            }
+
+            const resp = await fetch(`${API_BASE}/query`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ query: text, session_id: sessionId, is_stream: isStream })
+            });
+            if (!resp.ok) {
+                throw new Error(`HTTP ${resp.status}`);
+            }
+            const data = await resp.json();
+            if (data.session_id) {
+                sessionId = data.session_id;
+                localStorage.setItem("kb_session_id", sessionId);
+            }
+
+            if (!isStream) {
+                handle.setAnswer(data.answer || "");
+                handle.setProgress({ done_list: data.done_list || [], running_list: [] });
+                finishSending();
+            }
+        } catch (err) {
+            handle.appendError(err.message);
+            finishSending();
+        }
+    }
+
+    sendBtn.addEventListener("click", handleSend);
+    queryInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            handleSend();
+        }
+    });
+
+    // 初始化
+    (async function init() {
+        await loadHistory();
+        try {
+            const resp = await fetch(`${API_BASE}/health`);
+            const data = await resp.json();
+            setStatus(data.ok === true || data.status === "ok", (data.ok === true || data.status === "ok") ? "已连接" : "服务异常");
+        } catch (_) {
+            setStatus(false, "服务未连接");
+        }
+    })();
+</script>
+</body>
+</html>
