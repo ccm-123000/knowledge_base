@@ -1,6 +1,4 @@
-from asyncio import timeout
-
-from agents.mcp import MCPServerStreamableHttp
+from agents.mcp import MCPServerSse, MCPServerStreamableHttp
 
 from config import bailian_mcp_config
 from processor.query_processor.base import NodeBase
@@ -49,7 +47,14 @@ class NodeWebSearchMcp(NodeBase):
         return {}
 
     async def _mcp_call(self, query):
-        search_mcp = MCPServerStreamableHttp(
+        url = bailian_mcp_config.mcp_base_url
+        # 端点以 /sse 结尾时说明是 SSE 传输，必须用 MCPServerSse，
+        # 否则用 StreamableHTTP 会因协议不匹配而握手失败
+        client_cls = (
+            MCPServerSse if str(url).rstrip("/").endswith("/sse")
+            else MCPServerStreamableHttp
+        )
+        search_mcp = client_cls(
             name="search_mcp",
             params={
                 "url":bailian_mcp_config.mcp_base_url,

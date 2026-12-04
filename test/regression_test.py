@@ -209,6 +209,14 @@ def _():
     assert "rewritten_query" in src
 
 
+@check("联网检索节点：按端点选择 SSE / StreamableHTTP 传输")
+def _():
+    from processor.query_processor.nodes import d_node_web_search_mcp as d_mod
+
+    src = inspect.getsource(d_mod.NodeWebSearchMcp._mcp_call)
+    assert "MCPServerSse" in src and "endswith(\"/sse\")" in src
+
+
 # ---------------------------------------------------------------- SSE
 @check("SSE：跨线程推送能唤醒消费者（原先会静默丢消息）")
 def _():
