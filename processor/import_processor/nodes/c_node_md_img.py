@@ -186,9 +186,9 @@ class NodeMDImg(BaseNode):
         #初始化视觉模型
         try:
             chat_model=ChatOpenAI(
-                model=llm_config.llm_model,
-                api_key=llm_config.llm_api_key,
-                base_url=llm_config.llm_base_url,
+                model=llm_config.vl_model,
+                api_key=llm_config.api_key,
+                base_url=llm_config.base_url,
                 temperature=llm_config.llm_temperature
             )
             messages = [

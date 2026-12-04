@@ -3,7 +3,7 @@ import logging
 from datetime import datetime
 from unittest import result
 from typing import Any
-from pymongo import MongoClient,ASCENDING
+from pymongo import MongoClient,ASCENDING,DESCENDING
 from bson import ObjectId
 from dotenv import load_dotenv
 
@@ -151,11 +151,12 @@ def get_recent_messages(session_id: str, limit: int = 10) -> list[dict[str, Any]
         #获取当前会话的聊天记录
         query = {"session_id": session_id}
 
-        #查找重旧到新的记录，限制10条
-        result = mongo_tool.chat_message.find(query).sort("ts", ASCENDING).limit(limit)
+        #先按时间倒序取最近的 limit 条，再反转回正序（旧->新）交给 LLM
+        result = mongo_tool.chat_message.find(query).sort("ts", DESCENDING).limit(limit)
 
         #转换为列表
         messages = list(result)
+        messages.reverse()
 
         return messages
 

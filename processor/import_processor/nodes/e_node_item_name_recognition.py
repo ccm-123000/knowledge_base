@@ -46,13 +46,13 @@ class NodeItemNameRecognition(BaseNode):
         file_title,chunk=self._step_1_get_inputs(state)
 
         #2.拼接文本，构造上下文
-        context=self._step_2_build_context(file_title,chunk)
+        context=self._step_2_build_context(chunk)
 
         #3.调用大模型，生成标签
-        item_name=self._step_3_call_llm(context)
+        item_name=self._step_3_call_llm(file_title, context)
 
         #4.回填标签到切片和状态
-        self._step_4_update_chunks(item_name)
+        state = self._step_4_update_chunks(state, chunk, item_name)
 
         #5.生成稠密向量和稀疏向量
         dense_vector, sparse_vector = self._step_5_generate_vectors(item_name)
@@ -93,8 +93,8 @@ class NodeItemNameRecognition(BaseNode):
         total_char=0
         for idx,chunk in enumerate(chunks[:self.config.item_name_chunk_k],start=1):
 
-            chunk_title=chunk["title",""].strip()
-            chunk_content=chunk["content"].strip()
+            chunk_title=(chunk.get("title") or "").strip()
+            chunk_content=(chunk.get("content") or "").strip()
 
             #切片格式
             piece=f"【切片{idx}】\n标题{chunk_title}\n内容：{chunk_content}"
@@ -104,7 +104,7 @@ class NodeItemNameRecognition(BaseNode):
             total_char+=len(piece)
 
             #判断是否还能切分
-            if total_char>self.item_name_chunk_size:
+            if total_char>self.config.item_name_chunk_size:
                 self.logger.warning(f"累计字符数{total_char}已超过限制{self.config.item_name_chunk_size}，停止切分")
                 break
 

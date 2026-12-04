@@ -79,7 +79,7 @@ class NodeSearchEmbeddingHyde(NodeBase):
 
             #向量化
             embeddings = generate_embeddings([combined_text])
-            dense_ves = embeddings.get("dense_ves")[0]
+            dense_ves = embeddings.get("dense")[0]
             sparse_vec = embeddings.get("sparse")[0]
 
             #导入向量库名称
@@ -113,7 +113,7 @@ class NodeSearchEmbeddingHyde(NodeBase):
                 collection_name=collection_name,
                 reqs=reqs,
                 output_fields=["chunk_id","content","item_name"],
-                ranker=(0.8, 0.2)
+                ranker_weights=(0.8, 0.2)
             )
 
             return res[0] if res else []

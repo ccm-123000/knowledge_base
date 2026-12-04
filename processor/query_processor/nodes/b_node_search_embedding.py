@@ -70,7 +70,7 @@ class NodeSearchEmbedding(NodeBase):
                 collection_name=collection_name,
                 reqs=reqs,
                 output_fields=["item_name", "chunk_id", "content"],
-                ranker=(0.8, 0.2)
+                ranker_weights=(0.8, 0.2)
             )
             return {"embedding_chunks": res[0] if res else []}
 

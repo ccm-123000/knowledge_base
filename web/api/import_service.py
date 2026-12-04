@@ -31,10 +31,12 @@ app = FastAPI(
     description="此文档是RAG知识库导入流程的API接口说明"
 )
 # 2. 跨域
+# 通配源 "*" 与 allow_credentials 不能同时生效（浏览器规范限制），
+# 本服务仅通过请求头传 token、不依赖 Cookie，故关闭凭据。
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # 允许的源
-    allow_credentials=True,  # 允许携带cookie
+    allow_credentials=False,  # 允许携带cookie
     allow_methods=["*"],  # 允许的请求方法
     allow_headers=["*"],  # 允许的请求头
 )
@@ -120,7 +122,7 @@ async def upload_files(background_tasks: BackgroundTasks, files: List[UploadFile
         file_dir = os.path.join(data_dir, task_id)
         os.makedirs(file_dir, exist_ok=True)  # 目录不存在则创建，存在则不做处理
         # 构建上传文件的本地保存绝对路径
-        import_file_path = os.path.join(file_dir, file.filename)
+        import_file_path = os.path.join(file_dir, os.path.basename(file.filename or "upload.bin"))
         # 5. 将上传的文件保存到本地临时目录（后续MinIO上传/文件解析均基于此文件）
         with open(import_file_path, "wb") as file_buffer:
             shutil.copyfileobj(file.file, file_buffer)
@@ -161,6 +163,11 @@ async def upload_files(background_tasks: BackgroundTasks, files: List[UploadFile
 # 6. 核心接口：任务状态查询接口
 # 前端轮询此接口获取单个任务的处理进度和状态
 # 访问地址：http://localhost:8000/status/{task_id} （GET请求）
+@app.get("/health", summary="健康检查", description="服务存活探针，供部署与负载均衡使用")
+async def health():
+    return {"code": 200, "status": "ok", "service": "import"}
+
+
 @app.get("/status/{task_id}", summary="任务状态查询", description="根据TaskID查询单个文件的处理进度和全局状态")
 async def get_task_progress(task_id: str):
     """

@@ -26,7 +26,7 @@ class NodeWebSearchMcp(NodeBase):
         # TODO
         logger.info(f"【{self.name}】节点逻辑")
 
-        query = state.get("query")
+        query = state.get("rewritten_query") or state.get("original_query")
         docs = []
         if query:
             result = asyncio.run(self._mcp_call(query))
@@ -42,7 +42,7 @@ class NodeWebSearchMcp(NodeBase):
                         continue
                     docs.append({"title": title, "url": url, "snippet": snippet})
 
-                logger.info("MCP 搜索结果:", docs)
+                logger.info(f"MCP 搜索结果: {len(docs)} 条")
 
         if docs:
             return {"web_search_docs": docs}

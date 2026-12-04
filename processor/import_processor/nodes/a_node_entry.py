@@ -27,13 +27,13 @@ class NodeEntry(BaseNode):
         import_file_path=state.get("import_file_path")
 
         if import_file_path is None:
-            raise StateFieldError(field_name=import_file_path,expected_type=str)
+            raise StateFieldError(field_name="import_file_path", expected_type=str)
 
         #2.把字符串路径转成面向对象的路径实例
         import_file_path_obj=Path(import_file_path)
 
         if not import_file_path_obj.exists():
-            raise FileProcessingError(field_name=import_file_path,expected_type=str)
+            raise FileProcessingError(message=f"文件不存在：{import_file_path}")
 
         #3.检查该文件的后缀
         if import_file_path_obj.suffix==".pdf":

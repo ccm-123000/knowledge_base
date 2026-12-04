@@ -33,9 +33,9 @@ class KBImportWorkflow:
         :param state: 当前节点状态
         :return: 返回下一个节点的名称
         """
-        if state.get("is_node_pdf_to_md"):
+        if state.get("is_pdf_read_enabled"):
             return "node_pdf_to_md"
-        elif state.get("is_node_md_img"):
+        elif state.get("is_md_read_enabled"):
             return "node_md_img"
         else:
             return END

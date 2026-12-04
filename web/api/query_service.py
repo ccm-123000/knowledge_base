@@ -23,10 +23,12 @@ app = FastAPI(
     description="此文档是RAG知识库查询流程的API接口说明"
 )
 # 2. 跨域
+# 通配源 "*" 与 allow_credentials 不能同时生效（浏览器规范限制），
+# 本服务仅通过请求头传 token、不依赖 Cookie，故关闭凭据。
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # 允许的源
-    allow_credentials=True,  # 允许携带cookie
+    allow_credentials=False,  # 允许携带cookie
     allow_methods=["*"],  # 允许的请求方法
     allow_headers=["*"],  # 允许的请求头
 )
@@ -104,7 +106,14 @@ def run_query_graph(session_id: str, user_query: str, is_stream: bool = True):
     }
     try:
         workflow = KBQueryWorkflow()
-        workflow.run(init_state, stream=is_stream)
+        if is_stream:
+            # stream() 返回惰性生成器，必须迭代才会真正执行各节点
+            for _event in workflow.run(init_state, stream=True):
+                pass
+        else:
+            result = workflow.run(init_state, stream=False)
+            if result:
+                set_task_result(session_id, "answer", result.get("answer", ""))
         update_task_status(session_id, TASK_STATUS_COMPLETED, is_stream)
     except Exception as e:
         print(f"流程执行异常: {e}")

@@ -23,7 +23,6 @@ class NodeRerank(NodeBase):
         :return: 更新后的状态对象
         """
 
-        # TODO
         logger.info(f"【{self.name}】节点逻辑")
 
         #1.合并来源结果
@@ -33,9 +32,11 @@ class NodeRerank(NodeBase):
         rerank_docs = self._step_2_rerank_merged_docs(state, merged_multi_docs)
 
         #3.断崖检测
-        cutoff_docs = self._step_3_cliff_cutoff(rerank_docs)
+        cutoff_docs = self._step_3_cliff_cutoff(state, rerank_docs)
 
-        #4。更新状态
+        #4.更新状态
+        state["reranked_docs"] = cutoff_docs
+        logger.info(f"重排完成：候选 {len(rerank_docs)} 条，断崖截断后保留 {len(cutoff_docs)} 条")
 
         return state
 
@@ -48,25 +49,23 @@ class NodeRerank(NodeBase):
 
         final_docs = []
 
-        for rrf in state.get("rrf_chunks"):
-            format_rrf_doc = {
+        for rrf in (state.get("rrf_chunks") or []):
+            final_docs.append({
                 "title": rrf.get("title"),
                 "content": rrf.get("content"),
                 "chunk_id": rrf.get("chunk_id"),
-                "url":None,
-                "source":"local"
-            }
-        final_docs.append(format_rrf_doc)
+                "url": None,
+                "source": "local"
+            })
 
-        for web in state.get("web_search_docs"):
-            format_web_doc = {
+        for web in (state.get("web_search_docs") or []):
+            final_docs.append({
                 "title": web.get("title"),
                 "content": web.get("snippet"),
                 "chunk_id": None,
                 "url": web.get("url"),
-                "source":"web"
-            }
-        final_docs.append(format_web_doc)
+                "source": "web"
+            })
 
         return final_docs
 
@@ -78,11 +77,12 @@ class NodeRerank(NodeBase):
         :return: 返回排序后的结果
         """
 
-        try:
-            source_docs = []
+        if not merged_multi_docs:
+            return []
 
-            query = state.get("rewritten_query")
-            content =  [doc.get["content"] for doc in merged_multi_docs]
+        try:
+            query = state.get("rewritten_query") or state.get("original_query")
+            content = [doc.get("content") or "" for doc in merged_multi_docs]
 
             # 调用Rerank模型进行排序
             rerank_scores = rerank_documents(query, content)
@@ -98,24 +98,20 @@ class NodeRerank(NodeBase):
                     "score": float(score),
                 })
 
-                #排序，由高到低
-                sorted_score_docs = sorted(
-                    scored_docs,
-                    key=lambda x: x["score"],
-                    reverse=True
-                )
-
-                return sorted_score_docs
+            #排序，由高到低
+            return sorted(scored_docs, key=lambda x: x["score"], reverse=True)
 
         except Exception as e:
-            logger.error(f"Rerank 重排序失败: {str(e)}")
-            return [{**merged_multi_docs, "score": None}]
+            # 重排不可用时降级：保留原始顺序，score 置空，避免整条链路中断
+            logger.error(f"Rerank 重排序失败，降级为原始顺序: {e}")
+            return [{**doc, "score": None} for doc in merged_multi_docs]
 
-    def _step_3_cliff_cutoff(self, state: QueryGraphState,ranked_docs):
+    def _step_3_cliff_cutoff(self, state: QueryGraphState, ranked_docs):
         """
         断崖检测
         :param state:
-        :return:
+        :param ranked_docs: 重排后的文档列表
+        :return: 截断后的文档列表
         """
 
         if not ranked_docs:
@@ -126,13 +122,16 @@ class NodeRerank(NodeBase):
 
         cutoff_pos = upper_bound
 
+        # 相邻两条之间比较，索引上界需留出 idx+1
         for idx in range(lower_bound - 1, upper_bound - 1):
+            if idx + 1 >= len(ranked_docs):
+                break
+
             current_score = ranked_docs[idx].get("score")
             next_score = ranked_docs[idx + 1].get("score")
 
             if current_score is None or next_score is None:
                 continue
-
 
             abs_gap = current_score - next_score
 
@@ -144,4 +143,3 @@ class NodeRerank(NodeBase):
                 break
 
         return ranked_docs[:cutoff_pos]
-

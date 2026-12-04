@@ -53,17 +53,20 @@ class NodeItemNameConfirm(NodeBase):
         state["item_names"] = item_names
 
 
+        # 商品名对齐结果，未提取到商品名时为空结果
+        align_result = {"confirmed_item_names": [], "options": []}
+
         if len(item_names) > 0:
             # 5.向量库查找商品
-            query_results = self._step_5_vectorize_and_query(self,item_names)
+            query_results = self._step_5_vectorize_and_query(item_names)
             # 6.对商品进行评分
-            align_result = self._step_6_align_item_names(self,query_results)
+            align_result = self._step_6_align_item_names(query_results)
         else:
             logger.info("Node: 未提取到商品名，跳过向量检索")
 
 
         #7.查找商品，并返回结果
-        state = self._step_7_check_confirmation(self,state, align_result, history)
+        state = self._step_7_check_confirmation(state, align_result, history)
 
         #8.写入历史会话
         self._step_8_write_history(state, session_id, rewritten_query, message_id)

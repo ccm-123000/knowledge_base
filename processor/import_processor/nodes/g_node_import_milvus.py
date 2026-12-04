@@ -50,7 +50,7 @@ class NodeImportMilvus(BaseNode):
             raise StateFieldError(field_name="chunks", message="chunks不能为空", expected_type=list)
 
         if not isinstance(chunks, list):
-            StateFieldError(field_name="chunks", message="chunks数据类型不正确", expected_type=list)
+            raise StateFieldError(field_name="chunks", message="chunks数据类型不正确", expected_type=list)
 
         first_chunk = chunks[0]
 

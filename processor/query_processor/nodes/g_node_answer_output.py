@@ -130,7 +130,7 @@ class NodeAnswerOutput(NodeBase):
         used_chars = 0
 
         for idx, doc in enumerate(reranked_docs, start=1):
-            content = doc.get("content")
+            content = doc.get("content") or ""
             meta_tags = [f"[{idx}]"]
             for field, template in [
                 ("source", "[source={}]"),
@@ -138,7 +138,10 @@ class NodeAnswerOutput(NodeBase):
                 ("url", "[url={}]"),
                 ("title", "[title={}]"),
             ]:
-                field_value = str(doc.get(field)).strip()
+                raw_value = doc.get(field)
+                if raw_value is None:
+                    continue
+                field_value = str(raw_value).strip()
                 if field_value:
                     meta_tags.append(template.format(field_value))
 

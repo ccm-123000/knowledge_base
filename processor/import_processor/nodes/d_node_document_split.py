@@ -231,8 +231,8 @@ class NodeDocumentSplit(BaseNode):
                 "file_title": section.get("file_title")
             })
 
-            self.self.logger.debug(f"超长章节切分完成：{title} → 生成{len(sub_sections)}个子Chunk")
-            return sub_sections
+        self.logger.debug(f"超长章节切分完成：{title} → 生成{len(sub_sections)}个子Chunk")
+        return sub_sections
 
     def _merge_short_sections(self, sections: list[dict[str, str]]) -> list[dict[str, str]]:
         """
